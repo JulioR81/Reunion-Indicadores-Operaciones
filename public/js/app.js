@@ -1,7 +1,9 @@
 const { createClient } = window.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, META_AUDITORIA } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, META_AUDITORIA, REGISTRO_ABIERTO } from './config.js';
 import { TABLAS, GRUPOS } from './tablas.js';
 
+// Enlace de invitación o de cambio de contraseña: se lee antes de que Supabase limpie la dirección.
+const TIPO_ENLACE = new URLSearchParams(location.hash.slice(1)).get('type');
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (s) => document.querySelector(s);
 const RANGO = { lector: 1, editor: 2, admin: 3 };
@@ -60,7 +62,13 @@ function confirmar(titulo, texto) {
 }
 
 /* ---------------- acceso ---------------- */
-let modoRegistro = false, recuperando = false;
+let modoRegistro = false, recuperando = ['invite', 'recovery'].includes(TIPO_ENLACE);
+if (!REGISTRO_ABIERTO) $('#b-modo').hidden = true;
+function pedirClave(invitado) {
+  vista('#v-login'); $('#f-login').hidden = true; $('#f-nueva').hidden = false;
+  $('#nueva-txt').textContent = invitado ? 'Bienvenido. Crea tu contraseña para entrar (mínimo 8 caracteres).' : 'Escribe tu nueva contraseña (mínimo 8 caracteres).';
+}
+if (recuperando) pedirClave(TIPO_ENLACE === 'invite');
 function vista(id) { ['#v-login', '#v-espera', '#v-app'].forEach((v) => ($(v).hidden = v !== id)); }
 
 $('#b-modo').addEventListener('click', () => {
@@ -111,7 +119,7 @@ $('#b-salir').addEventListener('click', salir);
 $('#b-salir2').addEventListener('click', salir);
 
 sb.auth.onAuthStateChange((ev, session) => {
-  if (ev === 'PASSWORD_RECOVERY') { recuperando = true; vista('#v-login'); $('#f-login').hidden = true; $('#f-nueva').hidden = false; return; }
+  if (ev === 'PASSWORD_RECOVERY') { recuperando = true; pedirClave(false); return; }
   if (ev === 'SIGNED_IN' && (!S.user || S.user.id !== session.user.id)) setTimeout(iniciar, 0);
   if (ev === 'SIGNED_OUT') { S.user = null; S.perfil = null; }
 });
@@ -514,20 +522,10 @@ const aMes = (v) => { const m = String(v || '').match(/^(\d{4})-(\d{2})/); retur
 const normConf = (v) => { const s = String(v || '').toLowerCase(); return s.includes('parcial') ? 'Cumple Parcialmente' : s.includes('no') ? 'No Cumple' : null; };
 const siNo = (v) => v === true || /^(s[ií]|true|1|x)$/i.test(String(v ?? '').trim());
 
-$('#i-archivo').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  $('#i-ok').disabled = true; $('#i-msg').textContent = '';
-  if (!file) return;
-  if (file.size > 20 * 1024 * 1024) { toast('El archivo supera 20 MB.', true); return; }
-  let crudo;
-  try {
-    const txt = await file.text();
-    if (/^\s*[[{]/.test(txt)) { const j = JSON.parse(txt); crudo = Array.isArray(j) ? j : j.rows || j.data || []; }
-    else crudo = parseCSV(txt);
-  } catch (err) { toast('No se pudo leer el archivo: ' + err.message, true); return; }
+async function prepararFilas(t, crudo, fecha, tabla) {
   const tiendas = new Set((await catalogo('tiendas', true)).map((t) => t.cod));
   const tipos = Object.fromEntries(S.tipos.map((t) => [t.nombre.toLowerCase(), t.id]));
-  const t = $('#i-tipo').value, errores = [], ok = [];
+  const errores = [], ok = [];
   crudo.forEach((x, i) => {
     const fila = i + 1, falla = (m) => errores.push(`Fila ${fila}: ${m}`);
     const cod = String(x.cod || x.tienda_cod || '').trim().toUpperCase();
@@ -549,7 +547,7 @@ $('#i-archivo').addEventListener('change', async (e) => {
       if (nota == null || isNaN(nota) || nota < 0 || nota > 100) return falla('nota fuera de 0–100');
       ok.push({ tienda_cod: cod, tipo_id: tipo, mes, nota });
     } else if (t === 'ventas') {
-      const o = { tienda_cod: cod, fecha_corte: $('#i-fecha').value };
+      const o = { tienda_cod: cod, fecha_corte: fecha };
       if (!o.fecha_corte) return falla('falta la fecha de corte');
       for (const k of ['venta_dia', 'venta_dia_aa', 'venta_mes', 'venta_mes_aa', 'clientes_dia', 'clientes_dia_aa', 'clientes_mes', 'clientes_mes_aa']) {
         const v = numero(x[k]);
@@ -561,7 +559,7 @@ $('#i-archivo').addEventListener('change', async (e) => {
       if (o.venta_mes < o.venta_dia) return falla('venta del mes menor que la del día');
       ok.push(o);
     } else {
-      const cfg = TABLAS[$('#i-tabla').value], o = {};
+      const cfg = TABLAS[tabla], o = {};
       for (const c of cfg.campos) {
         let v = x[c.k];
         if (v === undefined) continue;
@@ -579,6 +577,42 @@ $('#i-archivo').addEventListener('change', async (e) => {
       ok.push(o);
     }
   });
+  return { ok, errores };
+}
+const DESTINO = { preguntas: 'auditoria_preguntas', notas: 'auditoria_notas', ventas: 'ventas_diarias' };
+const CONFLICTO = { notas: 'tienda_cod,tipo_id,mes', ventas: 'tienda_cod,fecha_corte' };
+async function grabarFilas(t, filas, tabla, avance) {
+  const destino = DESTINO[t] || tabla, conflicto = CONFLICTO[t];
+  if (t === 'preguntas' && puede('admin')) {
+    const pares = [...new Set(filas.map((r) => r.tienda_cod + '|' + r.mes))];
+    for (const p of pares) {
+      const [cod, mes] = p.split('|');
+      const { error } = await sb.from('auditoria_preguntas').delete().eq('tienda_cod', cod).eq('mes', mes);
+      if (error) throw error;
+    }
+  }
+  let hechos = 0;
+  for (let i = 0; i < filas.length; i += 500) {
+    const lote = filas.slice(i, i + 500);
+    const { error } = await (conflicto ? sb.from(destino).upsert(lote, { onConflict: conflicto }) : sb.from(destino).insert(lote));
+    if (error) throw error;
+    hechos += lote.length; if (avance) avance(hechos);
+  }
+  return hechos;
+}
+
+$('#i-archivo').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  $('#i-ok').disabled = true; $('#i-msg').textContent = '';
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) { toast('El archivo supera 20 MB.', true); return; }
+  let crudo;
+  try {
+    const txt = await file.text();
+    if (/^\s*[[{]/.test(txt)) { const j = JSON.parse(txt); crudo = Array.isArray(j) ? j : j.rows || j.data || []; }
+    else crudo = parseCSV(txt);
+  } catch (err) { toast('No se pudo leer el archivo: ' + err.message, true); return; }
+  const { ok, errores } = await prepararFilas($('#i-tipo').value, crudo, $('#i-fecha').value, $('#i-tabla').value);
   I.filas = ok;
   const nT = new Set(ok.map((r) => r.tienda_cod)).size, meses = [...new Set(ok.map((r) => r.mes).filter(Boolean))].sort().map(fmtMes);
   $('#i-res').replaceChildren(
@@ -589,33 +623,56 @@ $('#i-archivo').addEventListener('change', async (e) => {
 $('#i-ok').addEventListener('click', async () => {
   const t = $('#i-tipo').value, filas = I.filas, msg = $('#i-msg');
   if (!filas.length) return;
-  const destino = { preguntas: 'auditoria_preguntas', notas: 'auditoria_notas', ventas: 'ventas_diarias', generico: $('#i-tabla').value }[t];
-  const conflicto = { notas: 'tienda_cod,tipo_id,mes', ventas: 'tienda_cod,fecha_corte' }[t];
+  const destino = DESTINO[t] || $('#i-tabla').value;
   if (!(await confirmar('¿Grabar la importación?', `Se grabarán ${filas.length} filas en "${TABLAS[destino].titulo}".` + (t === 'preguntas' && puede('admin') ? ' Se reemplazarán las preguntas existentes de las mismas tiendas y meses.' : '')))) return;
   $('#i-ok').disabled = true; msg.className = 'msg'; msg.textContent = 'Grabando…';
   try {
-    if (t === 'preguntas' && puede('admin')) {
-      const pares = [...new Set(filas.map((r) => r.tienda_cod + '|' + r.mes))];
-      for (const p of pares) {
-        const [cod, mes] = p.split('|');
-        const { error } = await sb.from('auditoria_preguntas').delete().eq('tienda_cod', cod).eq('mes', mes);
-        if (error) throw error;
-      }
-    }
-    let hechos = 0;
-    for (let i = 0; i < filas.length; i += 500) {
-      const lote = filas.slice(i, i + 500);
-      const q = conflicto ? sb.from(destino).upsert(lote, { onConflict: conflicto }) : sb.from(destino).insert(lote);
-      const { error } = await q;
-      if (error) throw error;
-      hechos += lote.length; msg.textContent = `Grabando… ${hechos}/${filas.length}`;
-    }
+    const hechos = await grabarFilas(t, filas, $('#i-tabla').value, (n) => (msg.textContent = `Grabando… ${n}/${filas.length}`));
     msg.className = 'msg ok'; msg.textContent = `Listo: ${hechos} filas grabadas.`;
     I.filas = []; $('#i-archivo').value = '';
   } catch (err) { msg.className = 'msg err'; msg.textContent = 'Se detuvo: ' + errMsg(err) + ' (lo ya grabado queda guardado).'; $('#i-ok').disabled = false; }
 });
 
+/* ---------------- CARGA AUTOMÁTICA (tareas programadas) ----------------
+   Uso desde la consola de la app con sesión de editor:
+   await cargaAutomatica('ventas', filas, 'AAAA-MM-DD')   filas = contenido de ventas.json de Qlik
+   await cargaAutomatica('notas', filas)                   filas = auditorias_hist.json o auditorias.json
+   await cargaAutomatica('estado')                         resumen de lo que hay en la base */
+window.cargaAutomatica = async (tipo, filas, fecha) => {
+  if (!S.perfil || !S.perfil.activo) return { ok: false, error: 'No hay sesión iniciada en la app.' };
+  if (tipo === 'estado') {
+    const [v, n] = await Promise.all([
+      sb.from('ventas_diarias').select('fecha_corte').order('fecha_corte', { ascending: false }).limit(1),
+      sb.from('auditoria_notas').select('mes', { count: 'exact' }).order('mes', { ascending: false }).limit(1),
+    ]);
+    return { ok: true, usuario: S.perfil.correo, rol: S.perfil.rol, ultima_venta: v.data?.[0]?.fecha_corte || null, ultimo_mes_notas: n.data?.[0]?.mes || null, total_notas: n.count };
+  }
+  if (!puede('editor')) return { ok: false, error: 'El usuario conectado no tiene rol de editor.' };
+  if (!['ventas', 'notas'].includes(tipo)) return { ok: false, error: 'Tipo no permitido: use ventas, notas o estado.' };
+  if (!Array.isArray(filas) || !filas.length) return { ok: false, error: 'No llegaron filas.' };
+  if (tipo === 'ventas' && !/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) return { ok: false, error: 'Falta la fecha de corte AAAA-MM-DD.' };
+  const { ok, errores } = await prepararFilas(tipo, filas, fecha, null);
+  if (!ok.length) return { ok: false, error: 'Ninguna fila válida.', errores: errores.slice(0, 10) };
+  try {
+    const grabadas = await grabarFilas(tipo, ok, null);
+    return { ok: true, recibidas: filas.length, grabadas, con_error: errores.length, errores: errores.slice(0, 10) };
+  } catch (err) { return { ok: false, error: errMsg(err) }; }
+};
+
 /* ---------------- USUARIOS ---------------- */
+$('#f-invitar').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target, msg = $('#inv-msg');
+  msg.className = 'msg err';
+  if (!f.checkValidity()) { msg.textContent = 'Escribe un correo válido y el nombre (mínimo 3 letras).'; return; }
+  $('#b-invitar').disabled = true; msg.className = 'msg'; msg.textContent = 'Enviando…';
+  try {
+    const { data, error } = await sb.functions.invoke('invitar-usuario', { body: { email: f.email.value.trim(), nombre: f.nombre.value.trim(), rol: f.rol.value, redirect: location.origin } });
+    if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch (_) {} throw new Error(m); }
+    msg.className = 'msg ok'; msg.textContent = data.mensaje || 'Invitación enviada.';
+    f.reset(); cargarUsuarios();
+  } catch (err) { msg.className = 'msg err'; msg.textContent = errMsg(err); } finally { $('#b-invitar').disabled = false; }
+});
 async function cargarUsuarios() {
   const { data, error } = await sb.from('perfiles').select('*').order('created_at');
   if (error) { toast(errMsg(error), true); return; }

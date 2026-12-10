@@ -24,7 +24,7 @@
         </div>
       </form>
       <form id="f-nueva" class="stack" hidden>
-        <p>Escribe tu nueva contraseña (mínimo 8 caracteres).</p>
+        <p id="nueva-txt">Escribe tu nueva contraseña (mínimo 8 caracteres).</p>
         <label>Nueva contraseña<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
         <button class="btn" type="submit">Guardar contraseña</button>
         <p class="msg" id="nueva-msg" role="alert"></p>
@@ -135,7 +135,13 @@
       <!-- USUARIOS -->
       <section id="s-usuarios" class="vista" hidden>
         <h2>Usuarios y permisos</h2>
-        <p class="muted">Lector: solo ve. Editor: agrega y modifica (y elimina lo que él mismo creó en el plan y la bitácora). Administrador: todo, incluso eliminar y aprobar usuarios. Las personas se registran con "Solicitar acceso" y quedan inactivas hasta que las apruebes aquí.</p>
+        <p class="muted">Lector: solo ve. Editor: agrega y modifica (y elimina lo que él mismo creó en el plan y la bitácora). Administrador: todo, incluso eliminar y aprobar usuarios. Para dar acceso a alguien, invítalo con su correo: le llegará un enlace para crear su contraseña y entrará con el rol que elijas.</p>
+        <form id="f-invitar" class="card formgrid" novalidate>
+          <label>Correo de la persona<input name="email" type="email" required maxlength="120"></label>
+          <label>Nombre y cargo<input name="nombre" required minlength="3" maxlength="80"></label>
+          <label>Rol<select name="rol"><option value="lector">Lector</option><option value="editor">Editor</option><option value="admin">Administrador</option></select></label>
+          <div class="row"><button class="btn" type="submit" id="b-invitar">Enviar invitación</button><p class="msg" id="inv-msg" role="alert"></p></div>
+        </form>
         <div class="tw"><table class="tbl" id="u-tbl"><thead><tr><th>Correo</th><th>Nombre</th><th>Rol</th><th>Activo</th><th>Registrado</th><th></th></tr></thead><tbody></tbody></table></div>
       </section>
 
