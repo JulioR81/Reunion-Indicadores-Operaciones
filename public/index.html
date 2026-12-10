@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es-PE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Indicadores de Gestión – Mambrino</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- Acceso -->
+  <main id="v-login" class="login">
+    <div class="login-card">
+      <h1>Indicadores de Gestión</h1>
+      <p class="muted">Mambrino · Operaciones</p>
+      <form id="f-login" class="stack" novalidate>
+        <label>Correo<input name="email" type="email" autocomplete="username" required></label>
+        <label>Contraseña<input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
+        <label id="l-nombre" hidden>Nombre y cargo<input name="nombre" maxlength="80"></label>
+        <button class="btn" type="submit" id="b-login">Ingresar</button>
+        <p class="msg" id="login-msg" role="alert"></p>
+        <div class="row-links">
+          <button type="button" class="link" id="b-modo">Solicitar acceso</button>
+          <button type="button" class="link" id="b-olvide">Olvidé mi contraseña</button>
+        </div>
+      </form>
+      <form id="f-nueva" class="stack" hidden>
+        <p>Escribe tu nueva contraseña (mínimo 8 caracteres).</p>
+        <label>Nueva contraseña<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+        <button class="btn" type="submit">Guardar contraseña</button>
+        <p class="msg" id="nueva-msg" role="alert"></p>
+      </form>
+    </div>
+  </main>
+
+  <!-- Pendiente de aprobación -->
+  <main id="v-espera" class="login" hidden>
+    <div class="login-card">
+      <h1>Cuenta en revisión</h1>
+      <p>Tu acceso fue registrado. Un administrador debe aprobarlo antes de que puedas ver los indicadores.</p>
+      <button class="btn" id="b-salir2">Salir</button>
+    </div>
+  </main>
+
+  <!-- Aplicación -->
+  <div id="v-app" hidden>
+    <header class="top">
+      <div class="brand">Indicadores de Gestión <span>Mambrino</span></div>
+      <nav class="nav" id="nav">
+        <button data-v="tablero" class="on">Tablero</button>
+        <button data-v="datos">Mantenimiento</button>
+        <button data-v="importar" data-min="editor">Importar</button>
+        <button data-v="usuarios" data-min="admin">Usuarios</button>
+        <button data-v="historial" data-min="admin">Historial</button>
+      </nav>
+      <div class="user"><span id="u-nombre"></span> <span class="pill" id="u-rol"></span><button class="link light" id="b-salir">Salir</button></div>
+    </header>
+
+    <main class="wrap">
+      <!-- TABLERO -->
+      <section id="s-tablero" class="vista">
+        <div class="head">
+          <div>
+            <h2 id="t-titulo">Total Mambrino</h2>
+            <p class="muted" id="t-sub"></p>
+          </div>
+          <label class="filtro">Local, marca o supervisor<select id="f-sel"></select></label>
+        </div>
+        <div class="grid3">
+          <div class="card"><h3>Venta bruta</h3><span class="lbl">Día anterior</span><div class="kpi"><b id="k-vd">—</b><span class="chip" id="k-vdv"></span></div><hr><span class="lbl">Acumulado del mes</span><div class="kpi sm"><b id="k-vm">—</b><span class="chip" id="k-vmv"></span></div></div>
+          <div class="card"><h3>Clientes (PAX)</h3><span class="lbl">Día anterior</span><div class="kpi"><b id="k-cd">—</b><span class="chip" id="k-cdv"></span></div><hr><span class="lbl">Acumulado del mes</span><div class="kpi sm"><b id="k-cm">—</b><span class="chip" id="k-cmv"></span></div></div>
+          <div class="card"><h3>Ticket promedio (TKP)</h3><span class="lbl">Día anterior</span><div class="kpi"><b id="k-td">—</b><span class="chip" id="k-tdv"></span></div><hr><span class="lbl">Acumulado del mes</span><div class="kpi sm"><b id="k-tm">—</b><span class="chip" id="k-tmv"></span></div></div>
+        </div>
+        <h2 class="h2">Auditorías TER · objetivo <span id="meta"></span> <small class="muted" id="aud-mes"></small></h2>
+        <div class="grid4" id="aud-cards"></div>
+
+        <h2 class="h2">Comparativo por restaurante</h2>
+        <p class="muted">Haz clic en una fila para ver ese restaurante. Variaciones contra el mismo periodo del año anterior (AA).</p>
+        <div class="tw"><table class="tbl" id="t-comp"><thead><tr>
+          <th>Restaurante</th><th>Supervisor</th><th class="n">Venta día</th><th class="n">vs AA</th><th class="n">Venta mes</th><th class="n">vs AA</th>
+          <th class="n">Clientes mes</th><th class="n">vs AA</th><th class="n">TKP mes</th><th class="n">vs AA</th>
+          <th class="n">Calidad</th><th class="n">Operativa</th><th class="n">Exp. Cliente</th><th class="n">TER</th><th class="n">Preg. penaliz.</th>
+        </tr></thead><tbody></tbody></table></div>
+
+        <div class="grid2">
+          <div>
+            <h2 class="h2">Observaciones del auditor</h2>
+            <div id="obs" class="stack"></div>
+          </div>
+          <div>
+            <h2 class="h2">Plan de acción abierto</h2>
+            <div id="plan-ab" class="stack"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MANTENIMIENTO -->
+      <section id="s-datos" class="vista" hidden>
+        <div class="head">
+          <div><h2 id="d-titulo">Mantenimiento</h2><p class="muted" id="d-info"></p></div>
+          <label class="filtro">Tabla<select id="d-tabla"></select></label>
+        </div>
+        <div class="toolbar">
+          <input type="search" id="d-buscar" placeholder="Buscar…" aria-label="Buscar">
+          <select id="d-tienda" aria-label="Filtrar por tienda"></select>
+          <span class="sp"></span>
+          <button class="btn2" id="d-csv">Descargar CSV</button>
+          <button class="btn" id="d-nuevo" data-min="editor">+ Nuevo registro</button>
+        </div>
+        <div class="tw"><table class="tbl" id="d-tbl"><thead></thead><tbody></tbody></table></div>
+        <div class="pager"><button class="btn2" id="d-prev">‹ Anterior</button><span id="d-pag"></span><button class="btn2" id="d-next">Siguiente ›</button></div>
+      </section>
+
+      <!-- IMPORTAR -->
+      <section id="s-importar" class="vista" hidden>
+        <h2>Importar datos</h2>
+        <p class="muted">Carga archivos JSON o CSV. Se valida cada fila antes de grabar y verás un resumen para confirmar.</p>
+        <div class="card stack">
+          <label>¿Qué vas a importar?
+            <select id="i-tipo">
+              <option value="preguntas">Preguntas penalizadas (preguntas.json del tablero TER)</option>
+              <option value="notas">Notas de auditoría por mes (auditorias_hist.json / auditorias.json)</option>
+              <option value="ventas">Venta y clientes por tienda (ventas.json de Qlik)</option>
+              <option value="generico">Otra tabla (CSV/JSON con los mismos nombres de columna)</option>
+            </select>
+          </label>
+          <label id="i-tabla-l" hidden>Tabla destino<select id="i-tabla"></select></label>
+          <label id="i-fecha-l" hidden>Fecha de corte de las ventas<input type="date" id="i-fecha"></label>
+          <label>Archivo<input type="file" id="i-archivo" accept=".json,.csv,.txt"></label>
+          <p class="muted" id="i-ayuda"></p>
+          <div id="i-res" class="stack"></div>
+          <div class="row"><button class="btn" id="i-ok" disabled>Grabar en la base de datos</button><p class="msg" id="i-msg"></p></div>
+        </div>
+      </section>
+
+      <!-- USUARIOS -->
+      <section id="s-usuarios" class="vista" hidden>
+        <h2>Usuarios y permisos</h2>
+        <p class="muted">Lector: solo ve. Editor: agrega y modifica (y elimina lo que él mismo creó en el plan y la bitácora). Administrador: todo, incluso eliminar y aprobar usuarios. Las personas se registran con "Solicitar acceso" y quedan inactivas hasta que las apruebes aquí.</p>
+        <div class="tw"><table class="tbl" id="u-tbl"><thead><tr><th>Correo</th><th>Nombre</th><th>Rol</th><th>Activo</th><th>Registrado</th><th></th></tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <!-- HISTORIAL -->
+      <section id="s-historial" class="vista" hidden>
+        <h2>Historial de cambios</h2>
+        <p class="muted">Cada alta, modificación o eliminación queda registrada con usuario y fecha. Últimos 200 movimientos.</p>
+        <div class="toolbar"><select id="h-tabla"><option value="">Todas las tablas</option></select></div>
+        <div class="tw"><table class="tbl" id="h-tbl"><thead><tr><th>Fecha</th><th>Usuario</th><th>Tabla</th><th>Operación</th><th>Registro</th><th>Detalle</th></tr></thead><tbody></tbody></table></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Formulario de registro -->
+  <dialog id="dlg" class="dlg">
+    <form id="dlg-form" method="dialog" novalidate>
+      <h3 id="dlg-tit"></h3>
+      <div id="dlg-campos" class="formgrid"></div>
+      <p class="msg err" id="dlg-err" role="alert"></p>
+      <div class="row end"><button type="button" class="btn2" id="dlg-cancel">Cancelar</button><button class="btn" type="submit" id="dlg-ok">Guardar</button></div>
+    </form>
+  </dialog>
+
+  <!-- Confirmación -->
+  <dialog id="conf" class="dlg sm">
+    <form method="dialog">
+      <h3 id="conf-tit">¿Eliminar?</h3>
+      <p id="conf-txt"></p>
+      <div class="row end"><button value="no" class="btn2">Cancelar</button><button value="si" class="btn danger">Sí, eliminar</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="js/vendor/supabase-2.120.0.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
