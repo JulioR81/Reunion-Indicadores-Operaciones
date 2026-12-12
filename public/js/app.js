@@ -35,6 +35,18 @@ const fmtFecha = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('/
 const hoy = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const puede = (min) => S.perfil && RANGO[S.perfil.rol] >= RANGO[min];
 
+const ENLACE_OK = /^(https:\/\/|\\\\|[A-Za-z]:\\)/;
+function abrirArchivo(url, ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  if (!url || !ENLACE_OK.test(url)) return;
+  if (url.startsWith('https://')) { window.open(url, '_blank', 'noopener'); return; }
+  const listo = () => toast('Ruta copiada. Pégala en el Explorador de Windows (Win+E, barra de dirección).');
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(listo, () => prompt('Copia esta ruta y pégala en el Explorador de Windows:', url));
+  else prompt('Copia esta ruta y pégala en el Explorador de Windows:', url);
+}
+function linkArchivo(url, texto, titulo) {
+  return el('a', { href: url.startsWith('https://') ? url : '#', class: 'lnk', target: '_blank', rel: 'noopener', title: titulo || (url.startsWith('https://') ? 'Abrir archivo de auditoría' : 'Copiar ruta del archivo: ' + url), onclick: (e) => abrirArchivo(url, e) }, texto);
+}
 function toast(msg, err) {
   const t = $('#toast');
   t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
@@ -155,16 +167,24 @@ document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('clic
 /* ---------------- TABLERO ---------------- */
 $('#meta').textContent = META_AUDITORIA + '%';
 async function cargarTablero() {
-  const [r, o, p, rs] = await Promise.all([
+  const [r, o, p, rs, ln] = await Promise.all([
     sb.from('v_resumen_tienda').select('*').order('cod'),
     sb.from('auditoria_observaciones').select('*').order('mes', { ascending: false }),
     sb.from('plan_acciones').select('*, tipos_auditoria(nombre)').neq('estado', 'Cumplido').order('fecha_compromiso'),
     sb.from('v_respaldo').select('*').order('tienda_cod').order('nivel_siguiente', { ascending: false }).order('nombre'),
+    sb.from('auditoria_notas').select('tienda_cod, mes, archivo_url, tipos_auditoria(nombre)').not('archivo_url', 'is', null).order('mes', { ascending: false }),
   ]);
   if (r.error) { toast(errMsg(r.error), true); return; }
   S.resumen = r.data; S.obs = o.data || []; S.plan = p.data || []; S.resp = rs.data || [];
   const nResp = {}; S.resp.forEach((x) => (nResp[x.tienda_cod] = (nResp[x.tienda_cod] || 0) + 1));
   S.resumen.forEach((x) => (x.respaldo = nResp[x.cod] || 0));
+  const TIPO_K = { Calidad: 'aud_calidad', Operativa: 'aud_operativa', 'Experiencia de Cliente': 'aud_experiencia', 'TER Total': 'aud_ter' };
+  S.links = {};
+  (ln.data || []).forEach((n) => {
+    const x = S.resumen.find((y) => y.cod === n.tienda_cod), k = TIPO_K[n.tipos_auditoria?.nombre];
+    if (x && k && n.mes === x.aud_mes && !S.links[x.cod + '|' + k]) S.links[x.cod + '|' + k] = n.archivo_url;
+  });
+  (S.obs || []).forEach((o) => { const x = S.resumen.find((y) => y.cod === o.tienda_cod); if (x && o.archivo_url && o.mes === x.aud_mes && !S.links[x.cod + '|informe']) S.links[x.cod + '|informe'] = o.archivo_url; });
   llenarSelector();
   pintarTablero();
 }
@@ -222,8 +242,8 @@ function pintarTablero() {
   set('#k-tm', soles(a.tkp_mes, 1)); set('#k-tmv', varTxt(a.var_tkp_mes), varCls(a.var_tkp_mes));
   $('#aud-mes').textContent = a.aud_mes ? '· última nota: ' + fmtMes(a.aud_mes) + (rows.length > 1 ? ' (promedio de tiendas)' : '') : '';
   $('#aud-cards').replaceChildren(...[['aud_ter', 'Nota TER (40% Operativa + 60% Calidad)'], ['aud_calidad', 'Calidad'], ['aud_operativa', 'Operativa'], ['aud_experiencia', 'Experiencia de Cliente']].map(([k, t]) => {
-    const v = a[k];
-    return el('div', { class: 'card' }, el('h3', { text: t }),
+    const v = a[k], url = t1 && (S.links[t1.cod + '|' + k] || S.links[t1.cod + '|informe']);
+    return el('div', { class: 'card' }, el('h3', { text: t }), url ? linkArchivo(url, '📄 Ver archivo de auditoría') : '',
       el('div', { class: 'kpi' }, el('b', { text: pct(v) }), el('span', { class: 'lbl ' + audCls(v), text: v == null ? '' : v >= META_AUDITORIA ? '✓ Cumple' : '✗ ' + fmtN(META_AUDITORIA - v, 1) + ' pts debajo' })),
       el('div', { class: 'meter' }, el('i', { style: `width:${Math.max(0, Math.min(100, v || 0))}%;background:var(--${v >= META_AUDITORIA ? 'ok' : 'bad'})` }), el('s', { style: `left:${META_AUDITORIA}%` })));
   }));
@@ -241,7 +261,10 @@ function pintarComparativo(sel) {
       el('td', { class: 'n', text: soles(a.venta_mes) }), el('td', { class: 'n ' + varCls(a.var_venta_mes), text: varTxt(a.var_venta_mes) }),
       el('td', { class: 'n', text: fmtN(a.clientes_mes) }), el('td', { class: 'n ' + varCls(a.var_clientes_mes), text: varTxt(a.var_clientes_mes) }),
       el('td', { class: 'n', text: soles(a.tkp_mes, 1) }), el('td', { class: 'n ' + varCls(a.var_tkp_mes), text: varTxt(a.var_tkp_mes) }),
-      ...['aud_calidad', 'aud_operativa', 'aud_experiencia', 'aud_ter'].map((k) => el('td', { class: 'n ' + audCls(a[k]), text: pct(a[k]) })),
+      ...['aud_calidad', 'aud_operativa', 'aud_experiencia', 'aud_ter'].map((k) => {
+        const url = clave.startsWith('T:') && (S.links[clave.slice(2) + '|' + k] || S.links[clave.slice(2) + '|informe']);
+        return el('td', { class: 'n ' + audCls(a[k]) }, url ? linkArchivo(url, pct(a[k]) + ' ↗') : pct(a[k]));
+      }),
       el('td', { class: 'n', text: fmtN(a.preguntas) }), el('td', { class: 'n', text: fmtN(a.respaldo) }));
     cuerpo.push(tr);
   };
@@ -279,7 +302,7 @@ function pintarObs(rows) {
   if (!lista.length) { box.replaceChildren(el('p', { class: 'muted', text: 'No hay observaciones registradas para esta selección.' })); return; }
   const ul = (t, txt) => el('div', {}, el('span', { class: 'lbl', text: t }), el('ul', {}, String(txt || '—').split('\n').filter(Boolean).map((l) => el('li', { text: l }))));
   box.replaceChildren(...lista.map((o) => el('div', { class: 'card obs' },
-    el('h4', { text: o.tienda_cod + ' · ' + fmtMes(o.mes) }),
+    el('h4', { text: o.tienda_cod + ' · ' + fmtMes(o.mes) + ' ' }, o.archivo_url ? linkArchivo(o.archivo_url, '📄 Ver informe') : ''),
     el('span', { class: 'lbl', text: `Encargado de turno: ${o.encargado_turno || '—'} · Encargado de cocina: ${o.encargado_cocina || '—'}` }),
     ul('Hallazgos', o.hallazgos), ul('Puntos a tomar en cuenta', o.tomar_en_cuenta), ul('Entrenamiento', o.entrenamiento))));
 }
@@ -379,6 +402,7 @@ function celda(c, v) {
   else if (c.t === 'num') txt = fmtN(v, 2);
   else if (c.t === 'pct') txt = fmtN(v, 1) + '%';
   else if (c.t === 'time') txt = String(v).slice(0, 5);
+  else if (c.t === 'enlace') return el('td', {}, linkArchivo(String(v), String(v).startsWith('https://') ? '📄 Abrir' : '📄 Copiar ruta'));
   else txt = String(v).length > 160 ? String(v).slice(0, 160) + '…' : String(v);
   const td = el('td', { class: n ? 'n' : c.t === 'textarea' ? 'pre' : '', text: txt });
   if (c.t === 'color' && v) td.prepend(el('span', { style: `display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;background:${/^#[0-9a-f]{6}$/i.test(v) ? v : '#fff'}` }));
@@ -419,6 +443,10 @@ function control(c, v, soloVer) {
     inp = el('select', comun, el('option', { value: '', text: c.req ? 'Elige…' : '(ninguno)' }), ops.map(([k, t]) => el('option', { value: k, text: t })));
     inp.value = v ?? c.def ?? '';
   } else {
+    if (c.t === 'enlace') {
+      inp = el('input', { ...comun, type: 'text', value: v ?? '', maxLength: 1000, pattern: '^(https://|\\\\\\\\|[A-Za-z]:\\\\).+', placeholder: 'https://… o W:\\AUDITORIAS\\…' });
+      return el('label', { class: 'wide', for: id }, el('span', { text: c.l }), inp, c.ayuda ? el('span', { class: 'ayuda', text: c.ayuda }) : '');
+    }
     const tipo = { int: 'number', num: 'number', pct: 'number', date: 'date', month: 'month', email: 'email', color: 'color', time: 'time' }[c.t] || 'text';
     let val = v ?? c.def ?? '';
     if (c.t === 'month' && val) val = String(val).slice(0, 7);
@@ -570,7 +598,10 @@ async function prepararFilas(t, crudo, fecha, tabla) {
       if (!tipo) return falla(`auditoría "${x.auditoria}" no reconocida`);
       if (!mes) return falla('mes no válido');
       if (nota == null || isNaN(nota) || nota < 0 || nota > 100) return falla('nota fuera de 0–100');
-      ok.push({ tienda_cod: cod, tipo_id: tipo, mes, nota });
+      const o = { tienda_cod: cod, tipo_id: tipo, mes, nota };
+      const url = x.archivo_url || x.archivo || x.enlace || x.link || null;
+      if (url) { if (!ENLACE_OK.test(String(url).trim())) return falla('enlace no válido (use https://… o W:\\…)'); o.archivo_url = String(url).trim(); }
+      ok.push(o);
     } else if (t === 'respaldo') {
       const nombre = String(x.nombre || x.colaborador || x.trabajador || '').trim().replace(/\s+/g, ' ');
       const pa = String(x.puesto_actual || x.puesto || '').trim(), ps = String(x.puesto_siguiente || x.siguiente_posicion || x.posicion_siguiente || '').trim();
@@ -645,7 +676,7 @@ async function grabarFilas(t, filas, tabla, avance) {
   let hechos = 0;
   for (let i = 0; i < filas.length; i += 500) {
     const lote = filas.slice(i, i + 500);
-    const { error } = await (conflicto ? sb.from(destino).upsert(lote, { onConflict: conflicto }) : sb.from(destino).insert(lote));
+    const { error } = await (conflicto ? sb.from(destino).upsert(lote, { onConflict: conflicto, defaultToNull: false }) : sb.from(destino).insert(lote));
     if (error) throw error;
     hechos += lote.length; if (avance) avance(hechos);
   }

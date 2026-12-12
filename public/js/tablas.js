@@ -159,7 +159,8 @@ export const TABLAS = {
   },
   auditoria_notas: {
     titulo: 'Notas de auditoría TER', pk: 'id', orden: ['mes', false], buscar: ['tienda_cod'], porTienda: true,
-    campos: [tienda, tipoAud, mes, { k: 'nota', l: 'Nota (%)', t: 'pct', req: true, lista: true, min: 0, max: 100 }],
+    campos: [tienda, tipoAud, mes, { k: 'nota', l: 'Nota (%)', t: 'pct', req: true, lista: true, min: 0, max: 100 },
+      { k: 'archivo_url', l: 'Enlace al archivo de auditoría', t: 'enlace', lista: true, ayuda: 'Pega el enlace de SharePoint/OneDrive (https://…) o la ruta de red (W:\\AUDITORIAS\\… o \\\\192.168.1.12\\…).' }],
   },
   auditoria_preguntas: {
     titulo: 'Preguntas penalizadas (informes TER)', pk: 'id', orden: ['mes', false], buscar: ['tienda_cod', 'pregunta', 'area', 'comentario'], porTienda: true,
@@ -180,7 +181,8 @@ export const TABLAS = {
       { k: 'encargado_cocina', l: 'Encargado de cocina', t: 'text', lista: true },
       { k: 'hallazgos', l: 'Hallazgos (uno por línea)', t: 'textarea', lista: true },
       { k: 'entrenamiento', l: 'Entrenamiento (uno por línea)', t: 'textarea' },
-      { k: 'tomar_en_cuenta', l: 'Puntos a tomar en cuenta (uno por línea)', t: 'textarea' }],
+      { k: 'tomar_en_cuenta', l: 'Puntos a tomar en cuenta (uno por línea)', t: 'textarea' },
+      { k: 'archivo_url', l: 'Enlace al informe del auditor', t: 'enlace', lista: true, ayuda: 'Pega el enlace de SharePoint/OneDrive (https://…) o la ruta de red (W:\\AUDITORIAS\\… o \\\\192.168.1.12\\…).' }],
   },
   plan_acciones: {
     titulo: 'Plan de acción de auditorías', pk: 'id', orden: ['fecha_compromiso', true], buscar: ['tienda_cod', 'hallazgo', 'accion', 'responsable', 'estado'], porTienda: true,

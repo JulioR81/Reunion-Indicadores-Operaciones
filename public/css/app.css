@@ -98,3 +98,5 @@ label.chk input{width:auto}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--txt);color:#fff;padding:10px 18px;border-radius:8px;z-index:20;font-size:.9rem;max-width:90vw}
 .toast.err{background:var(--bad)}
 @media (max-width:600px){.toolbar input,.toolbar select{min-width:0;width:100%}.wrap{padding:12px}}
+.lnk{color:inherit;text-decoration:underline dotted;cursor:pointer}.lnk:hover{color:var(--rojo)}
+.card .lnk{font-size:.8rem;color:var(--vino)}
