@@ -155,13 +155,16 @@ document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('clic
 /* ---------------- TABLERO ---------------- */
 $('#meta').textContent = META_AUDITORIA + '%';
 async function cargarTablero() {
-  const [r, o, p] = await Promise.all([
+  const [r, o, p, rs] = await Promise.all([
     sb.from('v_resumen_tienda').select('*').order('cod'),
     sb.from('auditoria_observaciones').select('*').order('mes', { ascending: false }),
     sb.from('plan_acciones').select('*, tipos_auditoria(nombre)').neq('estado', 'Cumplido').order('fecha_compromiso'),
+    sb.from('v_respaldo').select('*').order('tienda_cod').order('nivel_siguiente', { ascending: false }).order('nombre'),
   ]);
   if (r.error) { toast(errMsg(r.error), true); return; }
-  S.resumen = r.data; S.obs = o.data || []; S.plan = p.data || [];
+  S.resumen = r.data; S.obs = o.data || []; S.plan = p.data || []; S.resp = rs.data || [];
+  const nResp = {}; S.resp.forEach((x) => (nResp[x.tienda_cod] = (nResp[x.tienda_cod] || 0) + 1));
+  S.resumen.forEach((x) => (x.respaldo = nResp[x.cod] || 0));
   llenarSelector();
   pintarTablero();
 }
@@ -200,7 +203,7 @@ function agregar(rows) {
     tkp_dia: tkp('venta_dia', 'clientes_dia'), tkp_mes: tkp('venta_mes', 'clientes_mes'),
     var_tkp_dia: tkpCmp('venta_dia', 'clientes_dia'), var_tkp_mes: tkpCmp('venta_mes', 'clientes_mes'),
     aud_calidad: prom('aud_calidad'), aud_operativa: prom('aud_operativa'), aud_experiencia: prom('aud_experiencia'), aud_ter: prom('aud_ter'),
-    preguntas: sum('preguntas_penalizadas'),
+    preguntas: sum('preguntas_penalizadas'), respaldo: sum('respaldo'),
     fecha: rows.map((x) => x.fecha_corte).filter(Boolean).sort().pop(), aud_mes: rows.map((x) => x.aud_mes).filter(Boolean).sort().pop(),
   };
 }
@@ -225,6 +228,7 @@ function pintarTablero() {
       el('div', { class: 'meter' }, el('i', { style: `width:${Math.max(0, Math.min(100, v || 0))}%;background:var(--${v >= META_AUDITORIA ? 'ok' : 'bad'})` }), el('s', { style: `left:${META_AUDITORIA}%` })));
   }));
   pintarComparativo(sel);
+  pintarRespaldo(rows);
   pintarObs(rows);
   pintarPlan(rows);
 }
@@ -238,7 +242,7 @@ function pintarComparativo(sel) {
       el('td', { class: 'n', text: fmtN(a.clientes_mes) }), el('td', { class: 'n ' + varCls(a.var_clientes_mes), text: varTxt(a.var_clientes_mes) }),
       el('td', { class: 'n', text: soles(a.tkp_mes, 1) }), el('td', { class: 'n ' + varCls(a.var_tkp_mes), text: varTxt(a.var_tkp_mes) }),
       ...['aud_calidad', 'aud_operativa', 'aud_experiencia', 'aud_ter'].map((k) => el('td', { class: 'n ' + audCls(a[k]), text: pct(a[k]) })),
-      el('td', { class: 'n', text: fmtN(a.preguntas) }));
+      el('td', { class: 'n', text: fmtN(a.preguntas) }), el('td', { class: 'n', text: fmtN(a.respaldo) }));
     cuerpo.push(tr);
   };
   marcas.forEach(([c, n]) => {
@@ -249,6 +253,24 @@ function pintarComparativo(sel) {
   fila('Total Mambrino', '', agregar(S.resumen), 'TOTAL', 'tot');
   sups.forEach(([id, n]) => fila('Supervisor: ' + n, '', agregar(S.resumen.filter((x) => x.supervisor_id === id)), 'S:' + id, 'sup'));
   $('#t-comp tbody').replaceChildren(...cuerpo);
+}
+function pintarRespaldo(rows) {
+  const cods = new Set(rows.map((r) => r.cod));
+  const lista = (S.resp || []).filter((x) => cods.has(x.tienda_cod));
+  $('#r-total').textContent = fmtN(lista.length);
+  const conR = new Set(lista.map((x) => x.tienda_cod)).size;
+  $('#r-sub').textContent = rows.length > 1 ? `${conR} de ${rows.length} tiendas tienen al menos uno` : (lista.length ? '' : 'Sin colaboradores de respaldo');
+  const porPuesto = d3group(lista, (x) => x.puesto_siguiente);
+  $('#r-puestos').replaceChildren(...(porPuesto.length ? porPuesto.map(([p, l]) => el('div', { class: 'kpi sm' }, el('span', { text: p }), el('b', { text: fmtN(l.length) })))
+    : [el('p', { class: 'muted', text: 'No hay colaboradores registrados para esta selección.' })]));
+  const tb = $('#t-resp tbody');
+  if (!lista.length) { tb.replaceChildren(el('tr', {}, el('td', { colSpan: 5, class: 'muted', text: 'Sin colaboradores de respaldo. Se cargan en Importar (archivo de RRHH) o en Mantenimiento › Personas.' }))); return; }
+  tb.replaceChildren(...lista.map((x) => el('tr', {}, el('td', { text: x.restaurante }), el('td', { text: x.nombre }), el('td', { text: x.puesto_actual }),
+    el('td', { text: x.puesto_siguiente }), el('td', { text: fmtFecha(x.fecha_identificacion) }))));
+}
+function d3group(lista, f) {
+  const m = new Map(); lista.forEach((x) => { const k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+  return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
 }
 function pintarObs(rows) {
   const box = $('#obs');
@@ -482,6 +504,7 @@ const AYUDA = {
   preguntas: 'Columnas: cod, mes (AAAA-MM), auditoria (Operativa/Calidad), area, pregunta, conformidad, puntaje, puntos_perdidos, comentario, critico. Si eres administrador, se reemplazan las preguntas que ya existan para la misma tienda y mes.',
   notas: 'Columnas: cod, auditoria (Calidad, Operativa, Experiencia de Cliente, TER Total), nota, y mes o fecha (AAAA-MM). Si la nota ya existe para esa tienda, tipo y mes, se actualiza.',
   ventas: 'Columnas: cod, venta_dia, venta_dia_aa, venta_mes, venta_mes_aa, clientes_dia, clientes_dia_aa, clientes_mes, clientes_mes_aa. Indica la fecha de corte. Si ya existe para esa tienda y fecha, se actualiza.',
+  respaldo: 'Archivo de RRHH (Excel, CSV o JSON) con columnas: tienda (código, p. ej. BT-01), nombre, puesto_actual, puesto_siguiente y, si las tiene, fecha_identificacion y observaciones. Los puestos que no existan se crean solos en el catálogo. Si el colaborador ya estaba registrado para esa misma posición, se actualiza.',
   generico: 'La primera fila (CSV) o las claves (JSON) deben llamarse como las columnas de la tabla. Separador CSV: coma, punto y coma o tabulación.',
 };
 function abrirImportar() {
@@ -522,13 +545,15 @@ const aMes = (v) => { const m = String(v || '').match(/^(\d{4})-(\d{2})/); retur
 const normConf = (v) => { const s = String(v || '').toLowerCase(); return s.includes('parcial') ? 'Cumple Parcialmente' : s.includes('no') ? 'No Cumple' : null; };
 const siNo = (v) => v === true || /^(s[ií]|true|1|x)$/i.test(String(v ?? '').trim());
 
+const normClave = (k) => String(k).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 async function prepararFilas(t, crudo, fecha, tabla) {
+  crudo = crudo.map((x) => Object.fromEntries(Object.entries(x || {}).map(([k, v]) => [normClave(k), v])));
   const tiendas = new Set((await catalogo('tiendas', true)).map((t) => t.cod));
   const tipos = Object.fromEntries(S.tipos.map((t) => [t.nombre.toLowerCase(), t.id]));
   const errores = [], ok = [];
   crudo.forEach((x, i) => {
     const fila = i + 1, falla = (m) => errores.push(`Fila ${fila}: ${m}`);
-    const cod = String(x.cod || x.tienda_cod || '').trim().toUpperCase();
+    const cod = String(x.cod || x.tienda_cod || x.tienda || x.restaurante || '').trim().toUpperCase().slice(0, 5);
     if (t !== 'generico' && !tiendas.has(cod)) return falla(`tienda "${cod || 'vacía'}" no existe`);
     if (t === 'preguntas') {
       const tipo = tipos[String(x.auditoria || '').toLowerCase()], mes = aMes(x.mes || x.fecha), conf = normConf(x.conformidad);
@@ -546,6 +571,17 @@ async function prepararFilas(t, crudo, fecha, tabla) {
       if (!mes) return falla('mes no válido');
       if (nota == null || isNaN(nota) || nota < 0 || nota > 100) return falla('nota fuera de 0–100');
       ok.push({ tienda_cod: cod, tipo_id: tipo, mes, nota });
+    } else if (t === 'respaldo') {
+      const nombre = String(x.nombre || x.colaborador || x.trabajador || '').trim().replace(/\s+/g, ' ');
+      const pa = String(x.puesto_actual || x.puesto || '').trim(), ps = String(x.puesto_siguiente || x.siguiente_posicion || x.posicion_siguiente || '').trim();
+      if (nombre.length < 3) return falla('falta el nombre');
+      if (!pa) return falla('falta el puesto actual');
+      if (!ps) return falla('falta la siguiente posición');
+      if (pa.toLowerCase() === ps.toLowerCase()) return falla('la siguiente posición es igual al puesto actual');
+      const f = x.fecha_identificacion || x.fecha || null;
+      const fi = f ? String(f).slice(0, 10).replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1') : null;
+      if (fi && !/^\d{4}-\d{2}-\d{2}$/.test(fi)) return falla('fecha no válida (use AAAA-MM-DD o DD/MM/AAAA)');
+      ok.push({ tienda_cod: cod, nombre, _pa: pa, _ps: ps, fecha_identificacion: fi, observaciones: x.observaciones || null, activo: true });
     } else if (t === 'ventas') {
       const o = { tienda_cod: cod, fecha_corte: fecha };
       if (!o.fecha_corte) return falla('falta la fecha de corte');
@@ -579,10 +615,25 @@ async function prepararFilas(t, crudo, fecha, tabla) {
   });
   return { ok, errores };
 }
-const DESTINO = { preguntas: 'auditoria_preguntas', notas: 'auditoria_notas', ventas: 'ventas_diarias' };
-const CONFLICTO = { notas: 'tienda_cod,tipo_id,mes', ventas: 'tienda_cod,fecha_corte' };
+const DESTINO = { preguntas: 'auditoria_preguntas', notas: 'auditoria_notas', ventas: 'ventas_diarias', respaldo: 'colaboradores_respaldo' };
+const CONFLICTO = { notas: 'tienda_cod,tipo_id,mes', ventas: 'tienda_cod,fecha_corte', respaldo: 'tienda_cod,nombre,puesto_siguiente_id' };
+async function resolverPuestos(filas) {
+  const norm = (v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  let ps = await catalogo('puestos', true);
+  const buscar = (n) => ps.find((p) => norm(p.nombre) === norm(n) || (p.sigla && norm(p.sigla) === norm(n)));
+  const faltan = [...new Set(filas.flatMap((r) => [r._pa, r._ps]).filter((n) => !buscar(n)))];
+  if (faltan.length) {
+    const { error } = await sb.from('puestos').insert(faltan.map((n) => ({ nombre: n, nivel: 1 })));
+    if (error) throw error;
+    ps = await catalogo('puestos', true);
+  }
+  const unicos = new Map();
+  filas.forEach(({ _pa, _ps, ...r }) => { const o = { ...r, puesto_actual_id: buscar(_pa).id, puesto_siguiente_id: buscar(_ps).id }; unicos.set(o.tienda_cod + '|' + o.nombre.toLowerCase() + '|' + o.puesto_siguiente_id, o); });
+  return [...unicos.values()];
+}
 async function grabarFilas(t, filas, tabla, avance) {
   const destino = DESTINO[t] || tabla, conflicto = CONFLICTO[t];
+  if (t === 'respaldo') filas = await resolverPuestos(filas);
   if (t === 'preguntas' && puede('admin')) {
     const pares = [...new Set(filas.map((r) => r.tienda_cod + '|' + r.mes))];
     for (const p of pares) {
@@ -608,9 +659,15 @@ $('#i-archivo').addEventListener('change', async (e) => {
   if (file.size > 20 * 1024 * 1024) { toast('El archivo supera 20 MB.', true); return; }
   let crudo;
   try {
+    if (/\.xlsx?$/i.test(file.name)) {
+      if (!window.XLSX) await new Promise((ok, mal) => document.head.append(el('script', { src: 'js/vendor/xlsx-0.18.5.min.js', onload: ok, onerror: () => mal(new Error('no se pudo cargar el lector de Excel')) })));
+      const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
+      crudo = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: null, raw: false, dateNF: 'yyyy-mm-dd' });
+    } else {
     const txt = await file.text();
     if (/^\s*[[{]/.test(txt)) { const j = JSON.parse(txt); crudo = Array.isArray(j) ? j : j.rows || j.data || []; }
     else crudo = parseCSV(txt);
+    }
   } catch (err) { toast('No se pudo leer el archivo: ' + err.message, true); return; }
   const { ok, errores } = await prepararFilas($('#i-tipo').value, crudo, $('#i-fecha').value, $('#i-tabla').value);
   I.filas = ok;

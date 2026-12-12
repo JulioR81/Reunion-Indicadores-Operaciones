@@ -10,7 +10,8 @@ const mes = { k: 'mes', l: 'Mes', t: 'month', req: true, lista: true };
 export const GRUPOS = [
   ['Operación', ['ventas_diarias', 'ventas_canal', 'ventas_franja', 'productos_recomendados', 'tickets_anulados', 'food_cost_mensual', 'personal_mensual']],
   ['Auditorías', ['auditoria_notas', 'auditoria_preguntas', 'auditoria_observaciones', 'plan_acciones', 'reuniones']],
-  ['Maestros', ['tiendas', 'supervisores', 'marcas', 'tipos_auditoria', 'canales', 'franjas_horarias']],
+  ['Personas', ['colaboradores_respaldo']],
+  ['Maestros', ['tiendas', 'supervisores', 'marcas', 'puestos', 'tipos_auditoria', 'canales', 'franjas_horarias']],
 ];
 
 export const TABLAS = {
@@ -42,6 +43,29 @@ export const TABLAS = {
       { k: 'color', l: 'Color', t: 'color', lista: true },
       { k: 'activo', l: 'Activa', t: 'bool', lista: true, def: true },
     ],
+  },
+  puestos: {
+    titulo: 'Puestos', pk: 'id', orden: ['nivel', true], buscar: ['nombre', 'sigla', 'area'],
+    campos: [
+      { k: 'nombre', l: 'Puesto', t: 'text', req: true, lista: true, max: 60 },
+      { k: 'sigla', l: 'Sigla', t: 'text', lista: true, max: 6, ayuda: 'Ej. GR, GC, AT, AC.' },
+      { k: 'area', l: 'Área', t: 'select', opciones: ['Servicio', 'Producción', 'Gerencia', 'Administración'], lista: true },
+      { k: 'nivel', l: 'Nivel (1 operativo … 9 jefatura)', t: 'int', req: true, lista: true, min: 1, max: 9, def: 1 },
+      { k: 'activo', l: 'Activo', t: 'bool', lista: true, def: true },
+    ],
+  },
+  colaboradores_respaldo: {
+    titulo: 'Colaboradores de respaldo (siguiente posición)', pk: 'id', orden: ['tienda_cod', true], buscar: ['tienda_cod', 'nombre', 'observaciones'], porTienda: true,
+    campos: [
+      tienda,
+      { k: 'nombre', l: 'Nombre del colaborador', t: 'text', req: true, lista: true, max: 100, minLen: 3 },
+      { k: 'puesto_actual_id', l: 'Puesto actual', t: 'fk', ref: 'puestos', refKey: 'id', refLabel: (r) => r.nombre, req: true, lista: true },
+      { k: 'puesto_siguiente_id', l: 'Siguiente posición', t: 'fk', ref: 'puestos', refKey: 'id', refLabel: (r) => r.nombre, req: true, lista: true },
+      { k: 'fecha_identificacion', l: 'Fecha en que se identificó', t: 'date', lista: true },
+      { k: 'activo', l: 'Vigente', t: 'bool', lista: true, def: true },
+      { k: 'observaciones', l: 'Observaciones', t: 'textarea' },
+    ],
+    validar: (o) => (o.puesto_actual_id && String(o.puesto_actual_id) === String(o.puesto_siguiente_id) ? 'La siguiente posición debe ser distinta del puesto actual.' : null),
   },
   tipos_auditoria: {
     titulo: 'Tipos de auditoría', pk: 'id', orden: ['orden', true], buscar: ['nombre'],

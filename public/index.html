@@ -78,8 +78,19 @@
         <div class="tw"><table class="tbl" id="t-comp"><thead><tr>
           <th>Restaurante</th><th>Supervisor</th><th class="n">Venta día</th><th class="n">vs AA</th><th class="n">Venta mes</th><th class="n">vs AA</th>
           <th class="n">Clientes mes</th><th class="n">vs AA</th><th class="n">TKP mes</th><th class="n">vs AA</th>
-          <th class="n">Calidad</th><th class="n">Operativa</th><th class="n">Exp. Cliente</th><th class="n">TER</th><th class="n">Preg. penaliz.</th>
+          <th class="n">Calidad</th><th class="n">Operativa</th><th class="n">Exp. Cliente</th><th class="n">TER</th><th class="n">Preg. penaliz.</th><th class="n">Respaldo</th>
         </tr></thead><tbody></tbody></table></div>
+
+        <h2 class="h2">Colaboradores de respaldo · siguiente posición</h2>
+        <div class="grid2">
+          <div class="card">
+            <h3>Colaboradores identificados</h3>
+            <div class="kpi"><b id="r-total">—</b><span class="lbl" id="r-sub"></span></div>
+            <hr><span class="lbl">Por siguiente posición</span>
+            <div id="r-puestos" class="stack"></div>
+          </div>
+          <div class="tw"><table class="tbl" id="t-resp"><thead><tr><th>Tienda</th><th>Colaborador</th><th>Puesto actual</th><th>Siguiente posición</th><th>Identificado</th></tr></thead><tbody></tbody></table></div>
+        </div>
 
         <div class="grid2">
           <div>
@@ -113,19 +124,20 @@
       <!-- IMPORTAR -->
       <section id="s-importar" class="vista" hidden>
         <h2>Importar datos</h2>
-        <p class="muted">Carga archivos JSON o CSV. Se valida cada fila antes de grabar y verás un resumen para confirmar.</p>
+        <p class="muted">Carga archivos Excel, CSV o JSON. Se valida cada fila antes de grabar y verás un resumen para confirmar.</p>
         <div class="card stack">
           <label>¿Qué vas a importar?
             <select id="i-tipo">
               <option value="preguntas">Preguntas penalizadas (preguntas.json del tablero TER)</option>
               <option value="notas">Notas de auditoría por mes (auditorias_hist.json / auditorias.json)</option>
               <option value="ventas">Venta y clientes por tienda (ventas.json de Qlik)</option>
+              <option value="respaldo">Colaboradores de respaldo (archivo de RRHH)</option>
               <option value="generico">Otra tabla (CSV/JSON con los mismos nombres de columna)</option>
             </select>
           </label>
           <label id="i-tabla-l" hidden>Tabla destino<select id="i-tabla"></select></label>
           <label id="i-fecha-l" hidden>Fecha de corte de las ventas<input type="date" id="i-fecha"></label>
-          <label>Archivo<input type="file" id="i-archivo" accept=".json,.csv,.txt"></label>
+          <label>Archivo<input type="file" id="i-archivo" accept=".xlsx,.xls,.json,.csv,.txt"></label>
           <p class="muted" id="i-ayuda"></p>
           <div id="i-res" class="stack"></div>
           <div class="row"><button class="btn" id="i-ok" disabled>Grabar en la base de datos</button><p class="msg" id="i-msg"></p></div>
