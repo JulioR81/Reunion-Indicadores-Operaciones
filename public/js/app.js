@@ -445,7 +445,7 @@ function control(c, v, soloVer) {
   } else {
     if (c.t === 'enlace') {
       inp = el('input', { ...comun, type: 'text', value: v ?? '', maxLength: 1000, pattern: '^(https://|\\\\\\\\|[A-Za-z]:\\\\).+', placeholder: 'https://… o W:\\AUDITORIAS\\…' });
-      return el('label', { class: 'wide', for: id }, el('span', { text: c.l }), inp, c.ayuda ? el('span', { class: 'ayuda', text: c.ayuda }) : '');
+      return el('label', { class: 'wide', for: id }, el('span', { class: c.req ? 'req' : '', text: c.l }), inp, c.ayuda ? el('span', { class: 'ayuda', text: c.ayuda }) : '');
     }
     const tipo = { int: 'number', num: 'number', pct: 'number', date: 'date', month: 'month', email: 'email', color: 'color', time: 'time' }[c.t] || 'text';
     let val = v ?? c.def ?? '';

@@ -9,7 +9,7 @@ const mes = { k: 'mes', l: 'Mes', t: 'month', req: true, lista: true };
 
 export const GRUPOS = [
   ['Operación', ['ventas_diarias', 'ventas_canal', 'ventas_franja', 'productos_recomendados', 'tickets_anulados', 'food_cost_mensual', 'personal_mensual']],
-  ['Auditorías', ['auditoria_notas', 'auditoria_preguntas', 'auditoria_observaciones', 'plan_acciones', 'reuniones']],
+  ['Auditorías', ['auditoria_informes', 'auditoria_notas', 'auditoria_preguntas', 'auditoria_observaciones', 'plan_acciones', 'reuniones']],
   ['Personas', ['colaboradores_respaldo']],
   ['Maestros', ['tiendas', 'supervisores', 'marcas', 'puestos', 'tipos_auditoria', 'canales', 'franjas_horarias']],
 ];
@@ -161,6 +161,12 @@ export const TABLAS = {
     titulo: 'Notas de auditoría TER', pk: 'id', orden: ['mes', false], buscar: ['tienda_cod'], porTienda: true,
     campos: [tienda, tipoAud, mes, { k: 'nota', l: 'Nota (%)', t: 'pct', req: true, lista: true, min: 0, max: 100 },
       { k: 'archivo_url', l: 'Enlace al archivo de auditoría', t: 'enlace', lista: true, ayuda: 'Pega el enlace de SharePoint/OneDrive (https://…) o la ruta de red (W:\\AUDITORIAS\\… o \\\\192.168.1.12\\…).' }],
+  },
+  auditoria_informes: {
+    titulo: 'Informes de auditoría (archivo por tienda y mes)', pk: 'id', orden: ['mes', false], buscar: ['tienda_cod', 'nombre_archivo'], porTienda: true,
+    campos: [tienda, mes,
+      { k: 'archivo_url', l: 'Enlace al archivo', t: 'enlace', req: true, lista: true, ayuda: 'Enlace de OneDrive/SharePoint (https://…) o ruta de red. Se copia solo a las notas y observaciones de esa tienda y mes.' },
+      { k: 'nombre_archivo', l: 'Nombre del archivo', t: 'text', lista: true, max: 200 }],
   },
   auditoria_preguntas: {
     titulo: 'Preguntas penalizadas (informes TER)', pk: 'id', orden: ['mes', false], buscar: ['tienda_cod', 'pregunta', 'area', 'comentario'], porTienda: true,
